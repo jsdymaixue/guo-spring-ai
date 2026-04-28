@@ -56,14 +56,14 @@
             id="questionCount" 
             v-model.number="form.questionCount" 
             min="5" 
-            max="30" 
+            max="50" 
             step="1"
             class="form-range"
           />
           <div class="range-labels">
             <span>5</span>
-            <span>15</span>
-            <span>30</span>
+            <span>25</span>
+            <span>50</span>
           </div>
         </div>
 
@@ -166,11 +166,18 @@
 
           <div v-if="readingQuestions.length > 0">
             <h4>五、阅读理解（共{{ readingQuestions.length * 10 }}分）</h4>
-            <div v-for="(q, index) in readingQuestions" :key="q.id" class="question-item">
-              <div class="question-number">{{ index + 1 }}.</div>
-              <div class="question-content">
-                <p>{{ q.content }}</p>
-                <div class="answer-area"></div>
+            <div v-if="examPaper.readingPassage" class="reading-passage">
+              <h5>阅读短文</h5>
+              <p>{{ examPaper.readingPassage }}</p>
+            </div>
+            <div class="reading-questions">
+              <h5>根据短文回答问题</h5>
+              <div v-for="(q, index) in readingQuestions" :key="q.id" class="question-item">
+                <div class="question-number">{{ index + 1 }}.</div>
+                <div class="question-content">
+                  <p>{{ q.content }}</p>
+                  <div class="answer-area"></div>
+                </div>
               </div>
             </div>
           </div>
@@ -801,6 +808,40 @@ export default {
   border-radius: var(--radius-md);
   margin-top: 12px;
   background: rgba(102, 126, 234, 0.03);
+}
+
+.reading-passage {
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+  border-left: 4px solid var(--primary-color);
+  padding: 20px;
+  border-radius: var(--radius-md);
+  margin-bottom: 20px;
+}
+
+.reading-passage h5 {
+  margin: 0 0 12px 0;
+  color: var(--primary-color);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.reading-passage p {
+  margin: 0;
+  line-height: 1.8;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  text-indent: 2em;
+}
+
+.reading-questions {
+  margin-top: 16px;
+}
+
+.reading-questions h5 {
+  margin: 0 0 16px 0;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .answers-section {

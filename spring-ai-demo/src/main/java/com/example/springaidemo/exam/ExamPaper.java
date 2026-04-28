@@ -10,6 +10,7 @@ public class ExamPaper {
     private String difficulty;
     private String title;
     private String description;
+    private String readingPassage;
     private List<Question> questions;
     private int totalScore;
     private int duration;
@@ -32,6 +33,9 @@ public class ExamPaper {
     
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    
+    public String getReadingPassage() { return readingPassage; }
+    public void setReadingPassage(String readingPassage) { this.readingPassage = readingPassage; }
     
     public List<Question> getQuestions() { return questions; }
     public void setQuestions(List<Question> questions) { this.questions = questions; }

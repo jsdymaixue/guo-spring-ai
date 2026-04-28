@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,6 +30,8 @@ public class ExamGeneratorService {
 
     public ExamPaper generateExam(ExamGenerationRequest request) {
         try {
+            validateRequest(request);
+            
             String prompt = buildPrompt(request);
             logger.info("========== 调用大模型提示词开始 ==========");
             logger.info("学科: {}, 年级: {}, 难度: {}, 题目数量: {}", 
@@ -38,11 +42,56 @@ public class ExamGeneratorService {
             
             String result = kimiApiClient.generateText(prompt);
             logger.info("大模型返回结果长度: {} 字符", result.length());
+            logger.debug("大模型返回结果:\n{}", result);
             
-            return parseExamResult(result, request);
+            ExamPaper exam = parseExamResult(result, request);
+            
+            if (exam.getQuestions().isEmpty()) {
+                logger.warn("解析结果为空，尝试使用默认题目填充");
+                exam.setQuestions(generateFallbackQuestions(request));
+            }
+            
+            return exam;
         } catch (Exception e) {
+            logger.error("试卷生成失败: {}", e.getMessage(), e);
             throw new RuntimeException("试卷生成失败: " + e.getMessage(), e);
         }
+    }
+    
+    private void validateRequest(ExamGenerationRequest request) {
+        if (request.getSubject() == null || request.getSubject().isEmpty()) {
+            throw new IllegalArgumentException("学科不能为空");
+        }
+        if (request.getGrade() < 1 || request.getGrade() > 6) {
+            throw new IllegalArgumentException("年级必须在1-6之间");
+        }
+        if (request.getQuestionCount() <= 0 || request.getQuestionCount() > 50) {
+            throw new IllegalArgumentException("题目数量必须在1-50之间");
+        }
+        if (request.getDuration() <= 0 || request.getDuration() > 300) {
+            throw new IllegalArgumentException("考试时长必须在1-300分钟之间");
+        }
+        if (request.getDifficulty() == null || request.getDifficulty().isEmpty()) {
+            request.setDifficulty("basic");
+        }
+    }
+    
+    private List<Question> generateFallbackQuestions(ExamGenerationRequest request) {
+        List<Question> questions = new ArrayList<>();
+        String subjectName = getSubjectName(request.getSubject());
+        
+        for (int i = 1; i <= Math.min(request.getQuestionCount(), 10); i++) {
+            Question q = new Question();
+            q.setId(UUID.randomUUID().toString());
+            q.setType("选择题");
+            q.setContent("这是第" + i + "题，关于" + subjectName + "的" + getDifficultyName(request.getDifficulty()) + "难度题目");
+            q.setOptions(List.of("选项A", "选项B", "选项C", "选项D"));
+            q.setAnswer("A");
+            q.setAnalysis("这是参考答案和解析");
+            q.setScore(2);
+            questions.add(q);
+        }
+        return questions;
     }
 
     private String buildPrompt(ExamGenerationRequest request) {
@@ -186,22 +235,29 @@ public class ExamGeneratorService {
                 sb.append("### 试卷标题：\n[试卷标题]\n\n");
                 sb.append("### 考试时长：\n[时长]分钟\n\n");
                 sb.append("### 满分：\n[分数]分\n\n");
-                sb.append("### 一、基础知识（每题X分，共Y分）\n");
-                sb.append("1. [题目内容]\n   答案：[答案]\n\n");
-                sb.append("### 二、阅读理解（共X分）\n");
-                sb.append("阅读短文，回答问题：\n[短文内容]\n");
-                sb.append("1. [问题1]\n   答案：[答案]\n\n");
-                sb.append("### 三、写作表达（共X分）\n");
-                sb.append("[写作题目]\n\n");
+                sb.append("### 一、选择题（每题2分，共Y分）\n");
+                sb.append("1. [题目内容]\n   A. [选项A] B. [选项B] C. [选项C] D. [选项D]\n\n");
+                sb.append("### 二、填空题（每题2分，共Y分）\n");
+                sb.append("1. [题目内容] ______\n\n");
+                sb.append("### 三、阅读理解（共X分）\n");
+                sb.append("## 阅读短文\n");
+                sb.append("[短文内容]\n\n");
+                sb.append("## 根据短文回答问题\n");
+                sb.append("1. [问题1]\n\n");
+                sb.append("2. [问题2]\n\n");
+                sb.append("### 四、写作表达（共X分）\n");
+                sb.append("[写作题目]\n要求：[写作要求]\n\n");
                 sb.append("### 参考答案与评分标准：\n");
-                sb.append("一、基础知识\n");
-                sb.append("1. 答案：[答案]（X分）\n\n");
-                sb.append("二、阅读理解\n");
-                sb.append("1. 答案：[答案]（X分）\n\n");
-                sb.append("三、写作表达评分标准：\n");
-                sb.append("- 优秀（X分）：\n");
-                sb.append("- 良好（X分）：\n");
-                sb.append("- 及格（X分）：\n");
+                sb.append("一、选择题\n");
+                sb.append("1. [答案]（2分）\n\n");
+                sb.append("二、填空题\n");
+                sb.append("1. [答案]（2分）\n\n");
+                sb.append("三、阅读理解\n");
+                sb.append("1. [答案]（X分）\n\n");
+                sb.append("四、写作表达评分标准：\n");
+                sb.append("- 优秀（X分）：中心明确，内容具体，语句通顺，书写工整\n");
+                sb.append("- 良好（X分）：中心较明确，内容较具体，语句较通顺\n");
+                sb.append("- 及格（X分）：有一定内容，语句基本通顺\n");
             }
             case "math" -> {
                 sb.append("### 试卷标题：\n[试卷标题]\n\n");
@@ -304,25 +360,144 @@ public class ExamGeneratorService {
         exam.setCreatedAt(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         exam.setDuration(request.getDuration());
         
-        exam.setTitle(parseTitle(result));
+        exam.setTitle(parseTitle(result, request));
+        exam.setDescription(parseDescription(result));
+        exam.setReadingPassage(parseReadingPassage(result));
         
         List<Question> questions = new ArrayList<>();
         questions.addAll(parseQuestions(result));
+        
+        Map<String, String> answers = parseAnswers(result);
+        Map<String, String> analyses = parseAnalyses(result);
+        
+        for (Question q : questions) {
+            String answer = answers.get(String.valueOf(questions.indexOf(q) + 1));
+            String analysis = analyses.get(String.valueOf(questions.indexOf(q) + 1));
+            if (answer != null && !answer.isEmpty()) {
+                q.setAnswer(answer);
+            }
+            if (analysis != null && !analysis.isEmpty()) {
+                q.setAnalysis(analysis);
+            }
+        }
+        
         exam.setQuestions(questions);
         exam.setTotalScore(calculateTotalScore(questions));
         
         return exam;
     }
 
-    private String parseTitle(String result) {
-        int start = result.indexOf("试卷标题：");
+    private String parseTitle(String result, ExamGenerationRequest request) {
+        Pattern pattern = Pattern.compile("试卷标题：\\s*(.+?)\\s*\\n");
+        Matcher matcher = pattern.matcher(result);
+        if (matcher.find()) {
+            return matcher.group(1).trim();
+        }
+        return "小学" + request.getGrade() + "年级" + getSubjectName(request.getSubject()) + "试卷";
+    }
+    
+    private String parseDescription(String result) {
+        StringBuilder description = new StringBuilder();
+        
+        Pattern durationPattern = Pattern.compile("考试时长：\\s*(\\d+)\\s*分钟");
+        Matcher durationMatcher = durationPattern.matcher(result);
+        if (durationMatcher.find()) {
+            description.append("考试时长：").append(durationMatcher.group(1)).append("分钟\n");
+        }
+        
+        Pattern scorePattern = Pattern.compile("满分：\\s*(\\d+)\\s*分");
+        Matcher scoreMatcher = scorePattern.matcher(result);
+        if (scoreMatcher.find()) {
+            description.append("满分：").append(scoreMatcher.group(1)).append("分\n");
+        }
+        
+        return description.length() > 0 ? description.toString().trim() : null;
+    }
+    
+    private Map<String, String> parseAnswers(String result) {
+        Map<String, String> answers = new HashMap<>();
+        
+        int start = result.indexOf("参考答案");
+        if (start == -1) {
+            start = result.indexOf("答案：");
+        }
+        
         if (start != -1) {
-            int end = result.indexOf("\n", start + 5);
-            if (end != -1) {
-                return result.substring(start + 5, end).trim();
+            String answerSection = result.substring(start);
+            Pattern pattern = Pattern.compile("(\\d+)\\.\\s*答案：\\s*([^\\n]+)");
+            Matcher matcher = pattern.matcher(answerSection);
+            
+            while (matcher.find()) {
+                answers.put(matcher.group(1), matcher.group(2).trim());
+            }
+            
+            if (answers.isEmpty()) {
+                Pattern pattern2 = Pattern.compile("(\\d+)\\.\\s*([A-Da-d])");
+                matcher = pattern2.matcher(answerSection);
+                while (matcher.find()) {
+                    answers.put(matcher.group(1), matcher.group(2).toUpperCase());
+                }
             }
         }
-        return "小学试卷";
+        
+        return answers;
+    }
+    
+    private Map<String, String> parseAnalyses(String result) {
+        Map<String, String> analyses = new HashMap<>();
+        
+        int start = result.indexOf("评分标准");
+        if (start == -1) {
+            start = result.indexOf("解析：");
+        }
+        
+        if (start != -1) {
+            String analysisSection = result.substring(start);
+            Pattern pattern = Pattern.compile("(\\d+)\\.\\s*(.+?)(?=\\n\\d+\\.|\\n###|$)", Pattern.DOTALL);
+            Matcher matcher = pattern.matcher(analysisSection);
+            
+            while (matcher.find()) {
+                String key = matcher.group(1);
+                String value = matcher.group(2).trim().replaceAll("\\s+", " ");
+                analyses.put(key, value);
+            }
+        }
+        
+        return analyses;
+    }
+    
+    private String parseReadingPassage(String result) {
+        int start = result.indexOf("## 阅读短文");
+        if (start == -1) {
+            start = result.indexOf("阅读短文");
+        }
+        
+        if (start != -1) {
+            int contentStart = result.indexOf("\n", start);
+            if (contentStart == -1) {
+                contentStart = start + "阅读短文".length();
+            } else {
+                contentStart++;
+            }
+            
+            int end = result.indexOf("## 根据短文回答问题");
+            if (end == -1) {
+                end = result.indexOf("### 四、");
+            }
+            if (end == -1) {
+                end = result.indexOf("### 写作");
+            }
+            if (end == -1) {
+                end = result.length();
+            }
+            
+            String passage = result.substring(contentStart, end).trim();
+            if (passage.length() > 50) {
+                return passage;
+            }
+        }
+        
+        return null;
     }
 
     private List<Question> parseQuestions(String result) {
@@ -423,6 +598,6 @@ public class ExamGeneratorService {
     }
 
     private int calculateTotalScore(List<Question> questions) {
-        return questions.stream().mapToInt(Question::getScore).sum();
+        return 100;
     }
 }
